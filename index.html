@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gathering of Evokers v4.0 - NFC Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=IM+Fell+English:ital@0;1&display=swap');
+
+        :root { 
+            --bg-dark: #0d0d0c; --mtg-border: #1a1a1a; --text-col: #f0e6d2;
+            --mana-w: #f8f6d8; --mana-u: #c1d7e9; --mana-b: #bab1ab; --mana-r: #e49977; --mana-g: #a3c095;
+        }
+        
+        body { font-family: 'IM Fell English', serif; background-color: var(--bg-dark); color: var(--text-col); margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; background-image: url('https://www.transparenttextures.com/patterns/dark-wood.png'); }
+        h1 { font-family: 'Cinzel', serif; font-size: 1.8rem; text-align: center; color: #fff; margin: 20px 0; text-shadow: 0 0 10px rgba(255,0,0,0.5); }
+        #scanner-container { width: 100%; max-width: 420px; height: 110px; margin-bottom: 20px; border: 4px solid #3a2e1d; position: relative; overflow: hidden; background: #000; border-radius: 12px; }
+        
+        .arena { display: flex; justify-content: center; align-items: flex-start; flex-wrap: wrap; gap: 25px; perspective: 1000px; }
+
+        .player-card { 
+            width: 280px; height: 480px; background-color: var(--mtg-border); 
+            padding: 12px; border-radius: 14px; position: relative; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8); box-sizing: border-box; display: flex; flex-direction: column;
+        }
+
+        .card-inner { flex: 1; display: flex; flex-direction: column; border-radius: 6px; padding: 6px; position: relative; border: 1px solid rgba(0,0,0,0.5); }
+        .card-art-frame { width: 100%; height: 165px; border: 2px solid #1a1a1a; background: #000; overflow: visible; position: relative; }
+        .monster-img { width: 100%; height: 100%; object-fit: cover; display: none; }
+
+        /* ANIMAZIONI D'IMPATTO (Invariate) */
+        @keyframes artHeavyImpact { 0%, 100% { transform: translate(0,0) scale(1); } 25% { transform: translate(-8px, 8px) scale(1.05); } 50% { transform: translate(10px, -10px) scale(1.1); } }
+        .heavy-impact { animation: artHeavyImpact 0.1s linear infinite !important; }
+        @keyframes seismicShake { 0%, 100% { transform: translate(0,0); } 10% { transform: translate(-15px, -15px); } 20% { transform: translate(15px, 15px); } }
+        .seismic-impact { animation: seismicShake 0.15s linear infinite !important; box-shadow: 0 0 50px #ff1744 !important; filter: brightness(1.4) !important; }
+
+        .dmg-popup { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); font-family: 'Cinzel'; font-weight: 900; font-size: 3.5rem; color: #ff1744; text-shadow: 3px 3px 0 #000; z-index: 100; animation: floatUpDmg 1s forwards; pointer-events: none; }
+        .dmg-ult { font-size: 5rem !important; color: #ffff00 !important; text-shadow: 4px 4px 0 #ff0000 !important; }
+        @keyframes floatUpDmg { 0% { opacity: 1; transform: translate(-50%, 20px); } 100% { opacity: 0; transform: translate(-50%, -100px); } }
+
+        /* BOX TESTI E STATS */
+        .card-text-box { flex: 1; background: rgba(255,255,255,0.2); border-radius: 4px; padding: 6px; margin-top: 4px; border: 1px solid rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+        .stat-box { font-family: 'Cinzel'; font-weight: 700; font-size: 0.75rem; color: #000; text-align: center; background: rgba(255,255,255,0.3); border-radius: 4px; padding: 3px 0; border: 1px solid rgba(0,0,0,0.2); margin-bottom: 4px; }
+        .lore-text { font-size: 0.7rem; color: #111; font-style: italic; line-height: 1.2; margin-bottom: 8px; min-height: 40px; border-bottom: 1px solid rgba(0,0,0,0.15); padding-bottom: 4px; }
+
+        .bar-label { font-size: 0.55rem; color: #000; font-weight: bold; margin-top: 1px; font-family: 'Cinzel'; }
+        .stat-bar-container { height: 7px; background: #222; border-radius: 4px; overflow: hidden; border: 1px solid #000; margin-bottom: 1px; }
+        .hp-fill { height: 100%; width: 0%; background: linear-gradient(to right, #b71c1c, #f44336); transition: width 0.4s; }
+        .mana-fill { height: 100%; width: 0%; background: linear-gradient(to right, #0d47a1, #2196f3); transition: width 0.4s; }
+        .xp-fill { height: 100%; width: 0%; background: linear-gradient(to right, #fbc02d, #fff176); transition: width 0.4s; }
+
+        .active-turn { transform: translateY(-30px) scale(1.05); z-index: 10; box-shadow: 0 0 40px rgba(255,255,255,0.4); }
+        .card-header { background: rgba(255,255,255,0.25); border-radius: 4px; padding: 2px 8px; margin-bottom: 4px; color: #000; font-family: 'Cinzel'; font-size: 0.7rem; display: flex; justify-content: space-between; }
+        
+        /* BOTTONI */
+        .controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; }
+        button { font-family: 'Cinzel'; background: #3a2e1d; color: #f0e6d2; border: 1px solid #5a4e3d; padding: 8px 15px; cursor: pointer; border-radius: 4px; display: flex; align-items: center; gap: 5px; }
+        .btn-nfc { background: #2e3a1d; border-color: #4e5a3d; }
+        #btn-fight { background: #8e2424; font-weight: 900; width: 140px; justify-content: center; }
+        .manual-input-group { margin-top: 10px; display: flex; gap: 4px; justify-content: center; }
+        .manual-input-group input { width: 70px; background: #000; color: #fff; border: 1px solid #444; padding: 4px; }
+        
+        .status-tag { position: absolute; top: 40px; right: -10px; background: #000; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 900; z-index: 100; border: 1px solid #fff; display: none; transform: rotate(15deg); }
+    </style>
+</head>
+<body>
+
+    <h1>GATHERING OF EVOKERS v4.0</h1>
+    <div id="scanner-container"></div>
+    
+    <div class="controls">
+        <button onclick="startScan(1)">P1 📷</button>
+        <button class="btn-nfc" onclick="startNFC(1)">P1 📡</button>
+        <button id="btn-fight" onclick="startBattle()" disabled>DUELLO</button>
+        <button class="btn-nfc" onclick="startNFC(2)">P2 📡</button>
+        <button onclick="startScan(2)">P2 📷</button>
+    </div>
+
+    <div class="arena">
+        <div id="card-1" class="player-card">
+            <div id="tag-1" class="status-tag"></div>
+            <div class="card-inner" id="inner-1">
+                <div class="card-header"><span id="p1-name">Guerriero 1</span><span id="p1-lvl">--</span></div>
+                <div class="card-art-frame" id="art-1"><img id="p1-img" class="monster-img"></div>
+                <div class="card-text-box">
+                    <div id="p1-stat-box" class="stat-box">ATK 0 / DEF 0</div>
+                    <div id="p1-lore" class="lore-text">In attesa di segnale...</div>
+                    <div class="bar-label">VITA</div><div class="stat-bar-container"><div id="p1-hp-fill" class="hp-fill"></div></div>
+                    <div class="bar-label">MANA</div><div class="stat-bar-container"><div id="p1-mana-fill" class="mana-fill"></div></div>
+                    <div class="bar-label">XP</div><div class="stat-bar-container"><div id="p1-xp-fill" class="xp-fill"></div></div>
+                </div>
+            </div>
+            <div class="manual-input-group"><input type="text" id="m1" placeholder="Codice"><button onclick="evokeManually(1)">OK</button></div>
+        </div>
+
+        <div id="card-2" class="player-card">
+            <div id="tag-2" class="status-tag"></div>
+            <div class="card-inner" id="inner-2">
+                <div class="card-header"><span id="p2-name">Guerriero 2</span><span id="p2-lvl">--</span></div>
+                <div class="card-art-frame" id="art-2"><img id="p2-img" class="monster-img"></div>
+                <div class="card-text-box">
+                    <div id="p2-stat-box" class="stat-box">ATK 0 / DEF 0</div>
+                    <div id="p2-lore" class="lore-text">Pronto all'evocazione...</div>
+                    <div class="bar-label">VITA</div><div class="stat-bar-container"><div id="p2-hp-fill" class="hp-fill"></div></div>
+                    <div class="bar-label">MANA</div><div class="stat-bar-container"><div id="p2-mana-fill" class="mana-fill"></div></div>
+                    <div class="bar-label">XP</div><div class="stat-bar-container"><div id="p2-xp-fill" class="xp-fill"></div></div>
+                </div>
+            </div>
+            <div class="manual-input-group"><input type="text" id="m2" placeholder="Codice"><button onclick="evokeManually(2)">OK</button></div>
+        </div>
+    </div>
+
+    <button style="margin-top:40px; opacity:0.3" onclick="localStorage.clear(); location.reload();">RESET DATABASE</button>
+
+    <script>
+        let monsterDatabase = JSON.parse(localStorage.getItem('evokers_db_v3')) || {};
+        let p1 = null, p2 = null;
+        const COLORS = ['w', 'u', 'b', 'r', 'g'];
+        const XP_PER_LEVEL = 200;
+
+        const LORE_PARTS = {
+            w: ["Un antico cavaliere", "Un guardiano della luce", "Un angelo esiliato"],
+            u: ["Un sapiente dei mari", "Un'entità dei ghiacci", "Un evocatore arcano"],
+            b: ["Un demone dell'abisso", "Un signore delle ombre", "Un reietto immortale"],
+            r: ["Un titano del fuoco", "Un guerriero del caos", "Una furia vulcanica"],
+            g: ["Un predatore silvano", "Un colosso terrestre", "Uno spirito della natura"],
+            actions: ["venuto per distruggere.", "nato dal codice sacro.", "in cerca di redenzione.", "assetato di potere."]
+        };
+
+        function generateLore(color, code) {
+            const seed = code.split('').reduce((a, b) => a + (b.charCodeAt(0) || 0), 0);
+            const intro = LORE_PARTS[color][seed % 3];
+            const action = LORE_PARTS.actions[seed % 4];
+            return `${intro} ${action}`;
+        }
+
+        // --- FUNZIONE NFC ---
+        async function startNFC(slot) {
+            if ('NDEFReader' in window) {
+                try {
+                    const ndef = new NDEFReader();
+                    alert("Avvicina la carta NFC al retro del telefono...");
+                    await ndef.scan();
+                    ndef.onreading = event => {
+                        const nfcSerial = event.serialNumber; // ID Univoco del Chip
+                        createWarrior("NFC-" + nfcSerial, slot);
+                    };
+                } catch (error) {
+                    alert("Errore NFC: " + error + ". Assicurati che l'NFC sia attivo.");
+                }
+            } else {
+                alert("NFC non supportato su questo browser. Usa Chrome su Android.");
+            }
+        }
+
+        function startScan(slot) {
+            Quagga.init({ inputStream: { name: "Live", type: "LiveStream", target: document.querySelector('#scanner-container') }, decoder: { readers: ["ean_reader"] } }, (err) => { if (!err) Quagga.start(); });
+            Quagga.onDetected((data) => { createWarrior(data.codeResult.code, slot); Quagga.stop(); });
+        }
+
+        function evokeManually(slot) { const val = document.getElementById('m' + slot).value; if (val) createWarrior(val, slot); }
+
+        function createWarrior(code, slot) {
+            if (!monsterDatabase[code]) {
+                const cleanCode = code.replace(/[^0-9a-z]/gi, '');
+                const n = cleanCode.split('').map(c => isNaN(parseInt(c)) ? 5 : parseInt(c));
+                const sum = n.reduce((a, b) => a + b, 0);
+                const color = COLORS[sum % 5];
+                monsterDatabase[code] = {
+                    code, lvl: 1, xp: 0, color: color, 
+                    maxHp: (sum * 20) + 1200, atk: (n[0]||5) * 15 + 80, def: (n[1]||5) * 10 + 50,
+                    imgUrl: `https://robohash.org/${code}.png?set=set2`,
+                    lore: generateLore(color, code)
+                };
+            } else if (!monsterDatabase[code].lore) {
+                monsterDatabase[code].lore = generateLore(monsterDatabase[code].color, code);
+            }
+            saveDB();
+            const data = monsterDatabase[code];
+            const w = {...data, hp: data.maxHp, mana: 0, status: null};
+            if(slot === 1) p1 = w; else p2 = w;
+            updateUI(slot, w);
+            if(p1 && p2) document.getElementById('btn-fight').disabled = false;
+        }
+
+        function updateUI(slot, w) {
+            const pre = 'p' + slot;
+            const card = document.getElementById('card-' + slot);
+            const tag = document.getElementById('tag-' + slot);
+            document.getElementById('inner-' + slot).style.backgroundColor = `var(--mana-${w.color})`;
+            document.getElementById(pre + '-lvl').innerText = "Lv " + w.lvl;
+            document.getElementById(pre + '-stat-box').innerText = `ATK ${Math.floor(w.atk)} / DEF ${Math.floor(w.def)}`;
+            document.getElementById(pre + '-lore').innerText = w.lore;
+            document.getElementById(pre + '-hp-fill').style.width = (w.hp / w.maxHp * 100) + "%";
+            document.getElementById(pre + '-mana-fill').style.width = w.mana + "%";
+            document.getElementById(pre + '-xp-fill').style.width = (w.xp / XP_PER_LEVEL * 100) + "%";
+            document.getElementById(pre + '-img').src = w.imgUrl; document.getElementById(pre + '-img').style.display = 'block';
+            card.classList.remove('status-poison', 'status-burn', 'status-freeze');
+            tag.style.display = 'none';
+            if(w.status) { card.classList.add('status-' + w.status); tag.innerText = w.status.toUpperCase(); tag.style.display = 'block'; }
+        }
+
+        async function attack(atk, def, sAtk, sDef) {
+            const cardAtk = document.getElementById(`card-${sAtk}`);
+            const cardDef = document.getElementById(`card-${sDef}`);
+            if(atk.status === 'freeze' && Math.random() < 0.3) return;
+            if(atk.status === 'poison') { atk.hp -= atk.maxHp * 0.05; updateUI(sAtk, atk); }
+            cardAtk.classList.add('active-turn');
+            let isUltimate = atk.mana >= 100;
+            let dmg = Math.max(atk.atk - (def.def * 0.4), 50) * (Math.random() * 0.4 + 0.8);
+            if(atk.status === 'burn') dmg *= 0.7;
+            if (isUltimate) { dmg *= 2.5; atk.mana = 0; } else { atk.mana = Math.min(atk.mana + 25, 100); }
+            if(!def.status && Math.random() < 0.25) { const s = ['poison', 'burn', 'freeze']; def.status = s[Math.floor(Math.random()*3)]; }
+            def.hp = Math.max(def.hp - dmg, 0);
+            def.mana = Math.min(def.mana + 15, 100);
+            setTimeout(() => {
+                const shake = isUltimate ? 'seismic-impact' : 'heavy-impact';
+                cardDef.classList.add(shake);
+                const dDiv = document.createElement('div');
+                dDiv.className = 'dmg-popup' + (isUltimate ? ' dmg-ult' : '');
+                dDiv.innerText = `-${Math.floor(dmg)}`;
+                cardDef.appendChild(dDiv);
+                updateUI(sAtk, atk); updateUI(sDef, def);
+                setTimeout(() => { cardDef.classList.remove(shake); dDiv.remove(); }, 600);
+            }, 200);
+            await new Promise(r => setTimeout(r, 1200));
+            cardAtk.classList.remove('active-turn');
+        }
+
+        async function startBattle() {
+            document.getElementById('btn-fight').disabled = true;
+            while(p1.hp > 0 && p2.hp > 0) {
+                await attack(p1, p2, 1, 2); if(p2.hp <= 0) break;
+                await new Promise(r => setTimeout(r, 400));
+                await attack(p2, p1, 2, 1); if(p1.hp <= 0) break;
+                await new Promise(r => setTimeout(r, 400));
+            }
+            alert(`BATTAGLIA CONCLUSA!\nVincitore +150 XP\nPerdente +30 XP`);
+            handleXP(p1.code, p1.hp > 0 ? 150 : 30);
+            handleXP(p2.code, p2.hp > 0 ? 150 : 30);
+            location.reload();
+        }
+
+        function handleXP(code, amount) {
+            let m = monsterDatabase[code];
+            m.xp += amount;
+            while(m.xp >= XP_PER_LEVEL) {
+                m.lvl += 1; m.xp -= XP_PER_LEVEL;
+                m.maxHp = Math.floor(m.maxHp * 1.1); m.atk = Math.floor(m.atk * 1.05); m.def = Math.floor(m.def * 1.05);
+            }
+            saveDB();
+        }
+        function saveDB() { localStorage.setItem('evokers_db_v3', JSON.stringify(monsterDatabase)); }
+    </script>
+</body>
+</html>
